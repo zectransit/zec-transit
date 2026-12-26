@@ -40,7 +40,10 @@ p{margin:0}
 .wide{max-width:900px}
 .head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .xlink{display:grid;place-items:center;width:34px;height:34px;flex:none;border:1px solid var(--line-2);color:var(--ink)}
-.icons{display:flex;gap:6px}
+.icons{display:flex;gap:5px}
+.brand b{white-space:nowrap}
+.side .xlink{width:30px;height:30px}
+.side .brand{gap:10px}.side .brand img{height:36px}.side .brand b{font-size:26px}
 .xlink:hover{background:var(--ink);color:#0a0a0b}
 @media(max-width:900px){.side>.head{display:none}}
 .topbar{display:none}
