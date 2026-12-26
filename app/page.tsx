@@ -38,7 +38,7 @@ export default function Home() {
         <div className="cards">{EXPLORE.slice(2).map((e) => (<Link key={e.href} href={e.href}><b>{e.name}</b><span>{e.blurb}</span></Link>))}</div>
       </section>
       {BRAND.github && (
-        <section className="sec"><h2>Code And Community</h2><p>Read the code and follow updates.</p>
+        <section className="sec"><h2>Read The Code</h2><p>Everything this site runs is public, under the MIT licence.</p>
           <div className="cta">{BRAND.github && <a className="btn" href={BRAND.github} target="_blank" rel="noreferrer">GitHub</a>}</div></section>
       )}
     </div>
