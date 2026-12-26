@@ -8,13 +8,17 @@ export async function api<T = any>(path: string): Promise<T> {
   if (!r.ok) throw new Error(j.error || 'Request failed');
   return j as T;
 }
-/** Raw header hex. Falls back to asking Blockchair straight from the browser if our relay is rate-limited. */
+/** Raw header hex. Asks our relay, then Blockchair straight from the browser; both are throttled, so it waits and tries again twice. */
 export async function headerHex(id: string | number): Promise<string> {
-  try { return (await api<{ hex: string }>(`header/${id}`)).hex; } catch {
-    const r = await fetch(`https://api.blockchair.com/zcash/raw/block/${id}`).then((x) => x.json());
-    const k = Object.keys(r.data ?? {})[0];
-    if (!k || !r.data[k]?.raw_block) throw new Error('Could not download this header. Try again in a minute.');
-    return r.data[k].raw_block.slice(0, 2974);
+  for (let i = 0; ; i++) {
+    try { return (await api<{ hex: string }>(`header/${id}`)).hex; } catch {}
+    try {
+      const r = await fetch(`https://api.blockchair.com/zcash/raw/block/${id}`).then((x) => x.json());
+      const k = Object.keys(r.data ?? {})[0];
+      if (k && r.data[k]?.raw_block) return r.data[k].raw_block.slice(0, 2974);
+    } catch {}
+    if (i >= 2) throw new Error('Could not download this header. Try again in a minute.');
+    await new Promise((d) => setTimeout(d, 2500 * (i + 1)));
   }
 }
 let last: Stats | null = null, inflight: Promise<Stats> | null = null, lastAt = 0;
