@@ -1,0 +1,1 @@
+export const BRAND = { name: 'Zec Transit', domain: process.env.NEXT_PUBLIC_SITE_URL || 'https://www.zectransit.live', ca: process.env.NEXT_PUBLIC_CA || '', x: process.env.NEXT_PUBLIC_X_URL || '', github: process.env.NEXT_PUBLIC_GITHUB_URL || '' };
