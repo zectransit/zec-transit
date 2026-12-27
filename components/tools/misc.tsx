@@ -117,7 +117,7 @@ export function Pay() {
 
 /* ───────── Zec MCP ───────── */
 const EXAMPLES: Record<string, any> = {
-  zec_verify_header: { block: 3718405 }, zec_block: { block: 3718405 }, zec_transaction: { txid: 'd08f99e1243cfa23100a39b6b9509abbba6c158c68924a89a6e4719ae3fb8484' }, zec_tx_proof: { txid: 'd08f99e1243cfa23100a39b6b9509abbba6c158c68924a89a6e4719ae3fb8484' },
+  zec_verify_header: { block: 3718405 }, zec_block: { block: 3718405 }, zec_transaction: { txid: 'd08f99e1243cfa23100a39b6b9509abbba6c158c68924a89a6e4719ae3fb8484' }, zec_tx_proof: { txid: 'd08f99e1243cfa23100a39b6b9509abbba6c158c68924a89a6e4719ae3fb8484' }, zec_confirmations: { txids: ['d08f99e1243cfa23100a39b6b9509abbba6c158c68924a89a6e4719ae3fb8484'], target: 12 },
   zec_decode_address: { address: SAMPLE }, zec_address_balance: { address: 't3fbJDFn6mBdpFAgGdNPnMGRjEdGS2GB6JE' }, zec_estimate_fee: { tIn: 1, tOut: 2 }, zec_mining_estimate: { hashrate: 140000, poolFeePct: 1, watts: 1550, kwhPrice: 0.1 },
   zec_payment_uri: { payments: [{ address: 't3fbJDFn6mBdpFAgGdNPnMGRjEdGS2GB6JE', amount: '0.25' }] }, zec_parse_payment_uri: { uri: 'zcash:t3fbJDFn6mBdpFAgGdNPnMGRjEdGS2GB6JE?amount=0.25' },
   zec_block_time: { height: 4000000 }, zec_memo: { text: 'Thanks for lunch' }, zec_convert: { amount: 1, from: 'zec' }, zec_node_plan: { mbps: 100 },

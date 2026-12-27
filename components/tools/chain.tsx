@@ -192,36 +192,92 @@ export function ScanTool() {
 }
 
 /* ───────── Zec Confirm ───────── */
+type Watched = { id: string; target: number };
+const WKEY = 'zt:watch', WMAX = 12, TXID = /^[0-9a-f]{64}$/;
 export function Confirm() {
-  const [id, setId] = useState(''), [target, setTarget] = useState(12), [watch, setWatch] = useState(''), [tx, setTx] = useState<any>(null), [err, setErr] = useState(''), [notify, setNotify] = useState(false);
-  const { stats } = useStats(20_000), told = useRef(false);
-  useEffect(() => { const t = param('tx'); if (t) { setId(t); setWatch(t); } }, []);
+  const [id, setId] = useState(''), [target, setTarget] = useState(12), [list, setList] = useState<Watched[]>([]), [txs, setTxs] = useState<Record<string, any>>({}), [miss, setMiss] = useState<Record<string, string>>({});
+  const [tip, setTip] = useState(0), [err, setErr] = useState(''), [notify, setNotify] = useState(false), [ready, setReady] = useState(false);
+  const known = useRef<Record<string, { at: number; d: any }>>({}), pending = useRef(new Set<string>());
   useEffect(() => {
-    if (!watch) return; let dead = false; told.current = false;
-    const load = () => api(`tx/${watch}`).then((d) => { if (!dead) { setTx(d); setErr(''); } }).catch((e) => !dead && setErr(e.message === 'Not found on Zcash mainnet' ? 'Not seen yet. If you just sent it, it can take a few seconds to reach the network. Still watching.' : e.message));
+    let l: Watched[] = [];
+    try { l = (JSON.parse(localStorage.getItem(WKEY) || '[]') as Watched[]).filter((w) => TXID.test(w?.id) && w.target > 0); } catch {}
+    for (const t of param('tx').toLowerCase().split(/[\s,]+/).filter((v) => TXID.test(v)).reverse()) if (!l.some((w) => w.id === t)) l = [{ id: t, target: 12 }, ...l];
+    setList(l.slice(0, WMAX)); setReady(true);
+    setNotify(typeof Notification !== 'undefined' && Notification.permission === 'granted');
+  }, []);
+  useEffect(() => { if (ready) try { localStorage.setItem(WKEY, JSON.stringify(list)); } catch {} }, [list, ready]);
+  const ids = list.map((w) => w.id).join(',');
+  useEffect(() => {
+    if (!ids) return; let dead = false;
+    const load = async () => {
+      try { const s = await api<Stats>('stats'); if (!dead) setTip(s.height); } catch {}
+      for (const k of ids.split(',')) {
+        if (dead) return;
+        const c = known.current[k];
+        if (c?.d.height && Date.now() - c.at < 120_000) continue; // already in a block: only the tip moves, so re-read it rarely
+        try {
+          const d = await api(`tx/${k}`); if (dead) return;
+          known.current[k] = { at: Date.now(), d }; setTxs((m) => ({ ...m, [k]: d }));
+          setMiss((m) => { if (!m[k]) return m; const n = { ...m }; delete n[k]; return n; });
+        } catch (e: any) { if (!dead) setMiss((m) => ({ ...m, [k]: e.message === 'Not found on Zcash mainnet' ? 'Not seen yet. Still watching.' : e.message })); }
+        await new Promise((r) => setTimeout(r, 300));
+      }
+    };
     load(); const t = setInterval(load, 20_000); return () => { dead = true; clearInterval(t); };
-  }, [watch]);
-  const conf = tx?.height && stats ? Math.max(0, stats.height - tx.height + 1) : 0, left = Math.max(0, target - conf), doneNow = !!tx && conf >= target;
-  useEffect(() => { if (doneNow && notify && !told.current && typeof Notification !== 'undefined' && Notification.permission === 'granted') { told.current = true; new Notification('Zec Transit', { body: `Your transaction reached ${target} confirmations.` }); } }, [doneNow, notify, target]);
+  }, [ids]);
+  const rows = list.map((w) => { const tx = txs[w.id], conf = tx?.height && tip ? Math.max(0, tip - tx.height + 1) : 0; return { ...w, tx, conf, left: Math.max(0, w.target - conf), done: !!tx && conf >= w.target }; });
+  const doneKey = rows.map((r) => (r.tx ? (r.done ? 'd' : 'p') : '-')).join('');
+  useEffect(() => {
+    for (const r of rows) {
+      if (!r.tx) continue;
+      if (!r.done) pending.current.add(r.id);
+      else if (pending.current.delete(r.id) && notify && typeof Notification !== 'undefined' && Notification.permission === 'granted') new Notification('Zec Transit', { body: `${short(r.id, 8)} reached ${r.target} confirmation${r.target > 1 ? 's' : ''}.` });
+    }
+  }, [doneKey, notify]); // eslint-disable-line react-hooks/exhaustive-deps
+  const add = () => {
+    const vs = [...new Set(id.toLowerCase().split(/[\s,;]+/).filter(Boolean))];
+    if (!vs.length) return;
+    if (vs.some((v) => !TXID.test(v))) return setErr('A transaction ID is 64 hex characters. Separate several with a space or a new line.');
+    const fresh = vs.filter((v) => !list.some((w) => w.id === v));
+    if (!fresh.length) return setErr('Already on your list.');
+    if (list.length + fresh.length > WMAX) return setErr(`The list holds ${WMAX} transactions. Remove one first.`);
+    setErr(''); setId(''); setList((l) => [...fresh.map((v) => ({ id: v, target })), ...l]);
+  };
+  const drop = (k: string) => { delete known.current[k]; pending.current.delete(k); setList((l) => l.filter((w) => w.id !== k)); if (param('tx')) setParam('tx', ''); };
+  const reached = rows.filter((r) => r.done).length;
   return (
-    <Panel title="confirm / watcher">
+    <Panel title="confirm / watch list">
       <div className="row">
-        <input className="in grow" placeholder="Transaction ID" value={id} onChange={(e) => setId(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && (setTx(null), setWatch(id.trim().toLowerCase()), setParam('tx', id.trim()))} />
+        <input className="in grow" placeholder="One or several transaction IDs" value={id} onChange={(e) => setId(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
         <select className="in" style={{ width: 190 }} value={target} onChange={(e) => setTarget(+e.target.value)}>{[1, 3, 6, 12, 24, 100].map((v) => <option key={v} value={v}>{v} confirmation{v > 1 ? 's' : ''}</option>)}</select>
-        <button className="btn" onClick={() => { setTx(null); setErr(''); setWatch(id.trim().toLowerCase()); setParam('tx', id.trim()); }}>Watch</button>
+        <button className="btn" onClick={add}>Watch</button>
       </div>
       <Err>{err}</Err>
-      {watch && !tx && !err && <p className="note">Looking for the transaction…</p>}
-      {tx && (<>
+      {ready && !rows.length && <p className="note">Nothing on your list yet. Paste a transaction ID above, or several at once.</p>}
+      {rows.length > 0 && (<>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
-          <p className="big">{fmt(conf)}<span className="muted" style={{ fontSize: 28 }}> / {target}</span></p>
-          <p className="mono" style={{ color: doneNow ? 'var(--ink)' : 'var(--red-hi)' }}>{doneNow ? 'Target reached' : tx.height ? `${left} to go · about ${dur(left * 25)}` : 'In the mempool, waiting for a block'}</p>
+          <p className="big">{reached}<span className="muted" style={{ fontSize: 28 }}> / {rows.length} done</span></p>
+          <p className="mono muted">{tip ? `Tip #${fmt(tip)}` : 'Reading the tip…'}</p>
         </div>
-        <div className="bar"><i style={{ width: `${Math.min(100, (conf / target) * 100)}%` }} /></div>
-        <KV rows={[['Transaction', <Scan key="t" q={tx.txid}>{short(tx.txid, 14)}</Scan>], ['Block', tx.height ? <Scan key="b" q={tx.height}>#{fmt(tx.height)}</Scan> : '—'], ['Kind', String(tx.kind).replace(/_/g, ' ')], ['Fee', tx.fee_zat != null ? `${zec(tx.fee_zat)} ZEC` : '—']]} />
-        {!doneNow && typeof Notification !== 'undefined' && <button className="btn ghost sm" style={{ alignSelf: 'flex-start' }} onClick={() => Notification.requestPermission().then((p) => setNotify(p === 'granted'))}>{notify ? 'You will be notified' : 'Notify me when it is done'}</button>}
+        <div className="wl">{rows.map((r) => (
+          <div key={r.id} className={`wi${r.done ? ' done' : ''}`}>
+            <div className="wh">
+              <Scan q={r.id}>{short(r.id, 10)}</Scan>
+              <span className="mono" style={{ color: r.done ? 'var(--ink)' : 'var(--red-hi)' }}>{!r.tx ? (miss[r.id] ?? 'Looking for it…') : r.done ? 'Target reached' : r.tx.height ? `${r.left} to go · about ${dur(r.left * 25)}` : 'In the mempool, waiting for a block'}</span>
+            </div>
+            <div className="bar"><i style={{ width: `${Math.min(100, (r.conf / r.target) * 100)}%` }} /></div>
+            <div className="wh note">
+              <span>{fmt(r.conf)} / {r.target} confirmation{r.target > 1 ? 's' : ''}{r.tx?.height ? <> · block <Scan q={r.tx.height}>#{fmt(r.tx.height)}</Scan></> : null}{r.tx?.kind ? ` · ${String(r.tx.kind).replace(/_/g, ' ')}` : ''}</span>
+              <button className="a" style={{ background: 'none', border: 0, padding: 0, font: 'inherit' }} onClick={() => drop(r.id)}>Remove</button>
+            </div>
+          </div>
+        ))}</div>
+        <div className="row">
+          <Copy text={`${typeof window === 'undefined' ? '' : window.location.origin}/confirm?tx=${list.map((w) => w.id).join(',')}`} label="Copy list link" />
+          {typeof Notification !== 'undefined' && reached < rows.length && <button className="btn ghost sm" onClick={() => Notification.requestPermission().then((p) => setNotify(p === 'granted'))}>{notify ? 'You will be notified' : 'Notify me when one is done'}</button>}
+        </div>
       </>)}
-      <p className="note">Checked every 20 seconds while this tab is open. A new block arrives about every 25 seconds, so 12 confirmations take around five minutes. How many you need is your call: more confirmations make a reorganisation less likely.</p>
+      <p className="note">Up to {WMAX} transactions, checked every 20 seconds while this tab is open. The list is kept on this device and is not sent anywhere; the link carries the IDs so someone else can watch the same list. A new block arrives about every 25 seconds, so 12 confirmations take around five minutes. More confirmations make a reorganisation less likely.</p>
     </Panel>
   );
 }

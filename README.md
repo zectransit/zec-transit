@@ -33,7 +33,7 @@ Streamable HTTP, stateless, no key:
 https://www.zectransit.live/mcp
 ```
 
-18 tools, all prefixed `zec_` (for example `zec_verify_header`, `zec_tx_proof`,
+19 tools, all prefixed `zec_` (for example `zec_verify_header`, `zec_tx_proof`,
 `zec_decode_address`, `zec_issuance`). `tools/list` returns the full schema.
 
 ## Run it
